@@ -1,6 +1,7 @@
 # Code by Rylan Stutters - github.com/RylanDS7
 
 import numpy as np
+import pandas as pd
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import matplotlib.transforms as transforms
@@ -94,35 +95,115 @@ plot_freqs_ind = np.arange(len(freqs))
 
 
 # ======================
+# Impedance percent residuals at (0,0) table
+# ======================
+
+# Component indices: 2=Zxy real, 3=Zxy imag, 4=Zyx real, 5=Zyx imag
+comps = {"ZxyR": 2, "ZxyI": 3, "ZyxR": 4, "ZyxI": 5}
+
+rows = []
+for cname, c in comps.items():
+    sim = data[:, c, 7, 7]       # simPEG: (freq, comp, ix, iy)
+    ana = Adata[:, 7, 7, c]      # analytic: (freq, ix, iy, comp)
+    pct = 100.0 * (sim - ana) / np.abs(ana)
+    rows.append(pct)
+
+table = pd.DataFrame(np.array(rows).T, columns=list(comps.keys()))
+table.insert(0, "Freq (Hz)", freqs)
+
+# Display
+pd.set_option("display.float_format", lambda v: f"{v:.3f}")
+print(f"Percent residuals (simPEG - analytic) / |analytic| * 100 at receiver (x={x[7]:.0f}, y={x[7]:.0f}) m\n")
+print(table.to_string(index=False))
+
+
+# ======================
+# Global style (applies to all figures below)
+# ======================
+
+plt.rcParams.update({
+    "font.size": 14,
+    "axes.titlesize": 17,
+    "axes.titleweight": "bold",
+    "axes.labelsize": 15,
+    "xtick.labelsize": 13,
+    "ytick.labelsize": 13,
+    "legend.fontsize": 12,
+    "lines.linewidth": 2.0,
+    "lines.markersize": 7,
+    "axes.grid": True,
+    "grid.alpha": 0.3,
+    "figure.dpi": 100,
+})
+
+SUPTITLE_KW = dict(fontsize=22, fontweight="bold")
+LEG_KW = dict(loc="best", framealpha=0.9)
+SAVE_KW = dict(dpi=150, bbox_inches="tight")
+
+C_SIM, C_ANA, C_CALC = "tab:blue", "tab:orange", "tab:green"
+
+
+# ======================
+# Impedance percent residuals vs frequency at receiver (0,0)
+# ======================
+
+comps = {"Re($Z_{xy}$)": 2, "Im($Z_{xy}$)": 3, "Re($Z_{yx}$)": 4, "Im($Z_{yx}$)": 5}
+colors = ["tab:blue", "tab:red", "tab:green", "tab:purple"]
+markers = ["o", "s", "^", "D"]
+
+fig, ax = plt.subplots(figsize=(14, 9))
+
+for (name, c), col, mk in zip(comps.items(), colors, markers):
+    sim = data[:, c, 7, 7]
+    ana = Adata[:, 7, 7, c]
+    pct = 100.0 * (sim - ana) / np.abs(ana)
+    ax.plot(freqs, pct, linestyle='-', marker=mk, markersize=8, color=col, label=name)
+
+ax.axhline(0, color='k', linewidth=1, alpha=0.6)    # zero-residual reference
+ax.set_xscale('log')
+ax.set_xlabel('Frequency (Hz)')
+ax.set_ylabel('Percent Residual (%)')
+ax.grid(True, which='both', alpha=0.3)
+ax.legend(ncol=2, loc='best', framealpha=0.9)
+ax.set_title(f'Impedance Percent Residuals vs Frequency at Receiver (x={x[7]:.0f}, y={x[7]:.0f}) m',
+             fontsize=20, fontweight='bold', pad=12)
+
+fig.tight_layout()
+fig.savefig(f"figure_out/{run_num}/impedance_residuals_vs_freq.png", **SAVE_KW)
+plt.close(fig)
+
+# ======================
 # Impedances for individual freqs
 # ======================
 
-labels = ['Real Impedance xx', 'Imag Impedance xx', 'Real Impedance xy', 'Imag Impedance xy', 'Real Impedance yx', 'Imag Impedance yx', 'Real Impedance yy', 'Imag Impedance yy']
+labels = ['Real Impedance xy', 'Imag Impedance xy',
+          'Real Impedance yx', 'Imag Impedance yx']
 
 for j in plot_freqs_ind:
-    fig, axes = plt.subplots(2, 4, figsize=(20, 14), sharex=True)
+    fig, axes = plt.subplots(2, 2, figsize=(16, 11), sharex=True)
     axes = axes.flatten()
 
     for i, (ax, label) in enumerate(zip(axes, labels)):
-        if i % 2 == 0: # Real Impedance plotting
-            ax.plot(x, data[j, i, :, 7], '.-', label="Simulated")
-            ax.plot(x, Adata[j, :, 7, i], '.-', label="Analytic")
+        ax.plot(x, data[j, i+2, :, 7], 'o-', color=C_SIM, markersize=5, label="Simulated")
+        ax.plot(x, Adata[j, :, 7, i+2], '--', color=C_ANA, marker='x', markersize=7, label="Analytic")
+        if i % 2 == 0:  # Real Impedance plotting
             ax.set_ylabel('Real Impedance (Ω)')
-        else: # Imag Impedance plotting
-            ax.plot(x, data[j, i, :, 7], '.-', label="Simulated")
-            ax.plot(x, Adata[j, :, 7, i], '.-', label="Analytic")
+        else:           # Imag Impedance plotting
             ax.set_ylabel('Imag Impedance (Ω)')
 
-        ax.set_title(label)
-        ax.set_xlabel('Northing (m)')
+        ax.set_title(label, pad=10)
+        ax.ticklabel_format(axis='y', style='sci', scilimits=(-3, 3))
         ax.grid(True, which='both', alpha=0.3)
-        ax.legend(loc='lower left')
+        ax.legend(**LEG_KW)
 
-    plt.suptitle(f'Impedance along Cut at y=0 for {freqs[j]}Hz')
-    plt.tight_layout()
-    plt.savefig(f"figure_out/{run_num}/compare{freqs[j]}Hz.png")
-    plt.close()
+    for ax in axes[4:]:            # x label only on the bottom row
+        ax.set_xlabel('Northing (m)')
 
+    fig.suptitle(f'Impedance along Cut at y=0 for {freqs[j]} Hz', **SUPTITLE_KW)
+    fig.tight_layout(rect=[0, 0, 1, 0.95], h_pad=2.5, w_pad=2.5)
+    fig.align_ylabels(axes)
+    fig.savefig(f"figure_out/{run_num}/compare{freqs[j]}Hz.png", **SAVE_KW)
+    plt.close(fig)
 
 
 # ======================
@@ -130,41 +211,44 @@ for j in plot_freqs_ind:
 # ======================
 
 labels = ['App Resistivity xy', 'Phase xy', 'App Resistivity yx', 'Phase yx']
+ylabels = ['Apparent Resistivity (Ω·m)', 'Phase (°)', 'Apparent Resistivity (Ω·m)', 'Phase (°)']
 
 for j in plot_freqs_ind:
-    fig, axes = plt.subplots(2, 2, figsize=(14, 14), sharex=True)
+    fig, axes = plt.subplots(2, 2, figsize=(16, 11), sharex=True)
     axes = axes.flatten()
 
-    axes[0].plot(x, np.abs(data[j, 2, :, 7] + data[j, 3, :, 7]*1j)**2 / (mu0 * 2 * np.pi * freqs[j]), '.-', label="Calculated")
-    axes[0].plot(x, data[j, 13, :, 7], 'o-', label="Simulated")
-    axes[0].plot(x, np.abs(Adata[j, :, 7, 2] + Adata[j, :, 7, 3]*1j)**2 / (mu0 * 2 * np.pi * freqs[j]), '.-', label="Analytic")
-    axes[0].set_title(labels[0])
+    # Three series per panel, distinguished by color AND line/marker style
+    calc_kw = dict(color=C_CALC, linestyle='-',  marker='.', markersize=9)
+    sim_kw  = dict(color=C_SIM,  linestyle='None', marker='o', markersize=7,
+                   markerfacecolor='none', markeredgewidth=1.8)
+    ana_kw  = dict(color=C_ANA,  linestyle='--', marker='x', markersize=7)
 
-    axes[1].plot(x, np.angle(data[j, 2, :, 7] + data[j, 3, :, 7]*1j, deg=True), '.-', label="Calculated")
-    axes[1].plot(x, data[j, 17, :, 7], 'o-', label="Simulated")
-    axes[1].plot(x, np.angle(Adata[j, :, 7, 2] + Adata[j, :, 7, 3]*1j, deg=True), '.-', label="Analytic")
-    axes[1].set_title(labels[1])
+    axes[0].plot(x, data[j, 13, :, 7], 'o-', color=C_SIM, markersize=5, label="Simulated")
+    axes[0].plot(x, np.abs(Adata[j, :, 7, 2] + Adata[j, :, 7, 3]*1j)**2 / (mu0 * 2 * np.pi * freqs[j]), '--', color=C_ANA, marker='x', markersize=7, label="Analytic")
 
-    axes[2].plot(x, np.abs(data[j, 4, :, 7] + data[j, 5, :, 7]*1j)**2 / (mu0 * 2 * np.pi * freqs[j]), '.-', label="Calculated")
-    axes[2].plot(x, data[j, 14, :, 7], 'o-', label="Simulated")
-    axes[2].plot(x, np.abs(Adata[j, :, 7, 4] + Adata[j, :, 7, 5]*1j)**2 / (mu0 * 2 * np.pi * freqs[j]), '.-', label="Analytic")
-    axes[2].set_title(labels[2])
+    axes[1].plot(x, data[j, 17, :, 7], 'o-', color=C_SIM, markersize=5, label="Simulated")
+    axes[1].plot(x, np.angle(Adata[j, :, 7, 2] + Adata[j, :, 7, 3]*1j, deg=True), '--', color=C_ANA, marker='x', markersize=7, label="Analytic")
 
-    axes[3].plot(x, np.angle(data[j, 4, :, 7] + data[j, 5, :, 7]*1j, deg=True), '.-', label="Calculated")
-    axes[3].plot(x, data[j, 18, :, 7], 'o-', label="Simulated")
-    axes[3].plot(x, np.angle(Adata[j, :, 7, 4] + Adata[j, :, 7, 5]*1j, deg=True), '.-', label="Analytic")
-    axes[3].set_title(labels[3])
+    axes[2].plot(x, data[j, 14, :, 7], 'o-', color=C_SIM, markersize=5, label="Simulated")
+    axes[2].plot(x, np.abs(Adata[j, :, 7, 4] + Adata[j, :, 7, 5]*1j)**2 / (mu0 * 2 * np.pi * freqs[j]), '--', color=C_ANA, marker='x', markersize=7, label="Analytic")
 
-    for ax in axes:
-        ax.set_xlabel('Northing (m)')
+    axes[3].plot(x, data[j, 18, :, 7], 'o-', color=C_SIM, markersize=5, label="Simulated")
+    axes[3].plot(x, np.angle(Adata[j, :, 7, 4] + Adata[j, :, 7, 5]*1j, deg=True), '--', color=C_ANA, marker='x', markersize=7, label="Analytic")
+
+    for ax, title, yl in zip(axes, labels, ylabels):
+        ax.set_title(title, pad=10)
+        ax.set_ylabel(yl)
         ax.grid(True, which='both', alpha=0.3)
-        ax.legend(loc='lower left')
-        
+        ax.legend(**LEG_KW)
 
-    plt.suptitle(f'Apparent Resisitivity and Phase along Cut at y=0 for {freqs[j]}Hz')
-    plt.tight_layout()
-    plt.savefig(f"figure_out/{run_num}/compareRho{freqs[j]}Hz.png")
-    plt.close()
+    for ax in axes[2:]:            # x label only on the bottom row
+        ax.set_xlabel('Northing (m)')
+
+    fig.suptitle(f'Apparent Resistivity and Phase along Cut at y=0 for {freqs[j]} Hz', **SUPTITLE_KW)
+    fig.tight_layout(rect=[0, 0, 1, 0.95], h_pad=2.5, w_pad=2.5)
+    fig.align_ylabels(axes)
+    fig.savefig(f"figure_out/{run_num}/compareRho{freqs[j]}Hz.png", **SAVE_KW)
+    plt.close(fig)
 
 
 # ======================
@@ -174,22 +258,22 @@ for j in plot_freqs_ind:
 labels = ['Real Impedance xy', 'Imag Impedance xy', 'Real Impedance yx', 'Imag Impedance yx']
 
 for j in plot_freqs_ind:
-    fig, axes = plt.subplots(2, 2, figsize=(20, 14), sharex=True)
+    fig, axes = plt.subplots(2, 2, figsize=(16, 11), sharex=True)
     axes = axes.flatten()
 
     for i, (ax, label) in enumerate(zip(axes, labels)):
-        if i % 2 == 0: # Real Impedance plotting
-            ax.plot(x, 100 * (data[j, i+2, :, 7] - Adata[j, :, 7, i+2]) / Adata[j, :, 7, i+2], '.-')
-            ax.set_ylabel('Percent Difference')
-        else: # Imag Impedance plotting
-            ax.plot(x, 100 * (data[j, i+2, :, 7] - Adata[j, :, 7, i+2]) / Adata[j, :, 7, i+2], '.-')
-            ax.set_ylabel('Percent Difference')
-
-        ax.set_title(label)
-        ax.set_xlabel('Northing (m)')
+        ax.plot(x, 100 * (data[j, i+2, :, 7] - Adata[j, :, 7, i+2]) / Adata[j, :, 7, i+2],
+                'o-', color=C_SIM, markersize=6)
+        ax.axhline(0, color='k', linewidth=1, alpha=0.6)   # zero-residual reference line
+        ax.set_ylabel('Percent Difference (%)')
+        ax.set_title(label, pad=10)
         ax.grid(True, which='both', alpha=0.3)
 
-    plt.suptitle(f'Impedance Percent Residuals along Cut at y=0 for {freqs[j]}Hz')
-    plt.tight_layout()
-    plt.savefig(f"figure_out/{run_num}/residuals{freqs[j]}Hz.png")
-    plt.close()
+    for ax in axes[2:]:            # x label only on the bottom row
+        ax.set_xlabel('Northing (m)')
+
+    fig.suptitle(f'Impedance Percent Residuals along Cut at y=0 for {freqs[j]} Hz', **SUPTITLE_KW)
+    fig.tight_layout(rect=[0, 0, 1, 0.95], h_pad=2.5, w_pad=2.5)
+    fig.align_ylabels(axes)
+    fig.savefig(f"figure_out/{run_num}/residuals{freqs[j]}Hz.png", **SAVE_KW)
+    plt.close(fig)

@@ -3,6 +3,7 @@
 import numpy as np
 import scipy.constants
 import matplotlib as mpl
+import matplotlib.ticker as mticker
 import matplotlib.pyplot as plt
 import discretize
 
@@ -60,9 +61,9 @@ for ax, Ec, title in panels:
     cbar = plt.colorbar(sc, ax=ax, label='E (component)')
     cbar.formatter.set_useOffset(False)
     cbar.update_normal()
+    cbar.ax.yaxis.set_major_formatter(mticker.StrMethodFormatter('{x:.6f}'))
 
 fig.suptitle('E-field scalar maps at z=0, f=100 Hz', fontsize=14)
-plt.tight_layout()
 plt.show()
 
 E_avgs = {}
@@ -114,7 +115,6 @@ for ax, Hc, title in panels:
     plt.colorbar(sc, ax=ax, label='H (component)')
 
 fig.suptitle('H-field scalar maps at z=0, f=100 Hz', fontsize=14)
-plt.tight_layout()
 plt.show()
 
 

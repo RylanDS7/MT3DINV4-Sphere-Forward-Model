@@ -3,14 +3,14 @@
 import numpy as np
 import csv
 
-run_num = "halfspace13"
+run_num = "013"
 data_path = f"simPEG_data/{run_num}/"
-csv_file = f"simPEG_data/{run_num}/137_FWrsp_halfspace.dat"
+csv_file = f"simPEG_data/{run_num}/137_FWrsp.dat"
 
 # load and parse simPEG data
-dpred = np.load(data_path+'dpredHS.npy')
-freqs = np.load(data_path+'freqsHS.npy')
-rx_locs = np.load(data_path+'rx_locsHS.npy')
+dpred = np.load(data_path+'dpredVA.npy')
+freqs = np.load(data_path+'freqsVA.npy')
+rx_locs = np.load(data_path+'rx_locsVA.npy')
 
 
 dpred = dpred.reshape(len(freqs), 20, len(rx_locs))
@@ -74,12 +74,12 @@ rows = [
 with open(csv_file, mode="w", newline="", encoding="utf-8") as file:
     writer = csv.writer(file)
 
-    writer.writerow([len(rx_ned), 14, len(freqs)])
+    writer.writerow([len(rx_locs), 14, len(freqs)])
     writer.writerow(["ZXX", "ZXY", "ZYX", "ZYY", "TZX", "TZY",
                      "rhoXX", "rhoXY", "rhoYX", "rhoYY",
                      "phiXX", "phiXY", "phiYX", "phiYY"])
     writer.writerow(freqs.tolist())   # descending freqs
 
-    for i, rx in enumerate(rx_ned):
+    for i, rx in enumerate(rx_locs):
         for label, comp in rows:
             writer.writerow([rx[0], rx[1], label] + data_flat[:, comp, i].tolist())
