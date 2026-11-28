@@ -44,19 +44,6 @@ data[:, 17, :] = dpred[:, 18, :] # phasexy -> phaseyx
 data[:, 18, :] = dpred[:, 17, :] # phaseyx -> phasexy
 data[:, 19, :] = dpred[:, 16, :] # phaseyy -> phasexx
 
-data = data.reshape(len(freqs), 20, 15, 15) # reshape for xy rx locs
-data = data.transpose(0, 1, 3, 2)   # rotate coordinates into z down convention
-
-# Old rx_locs: columns [east, north, up], index = ix_east*15 + iy_north
-rx_grid = rx_locs.reshape(15, 15, 3)        # [east_idx, north_idx, (e, n, up)]
-rx_grid = rx_grid.transpose(1, 0, 2)          # [north_idx, east_idx, (e, n, up)]  convert to new frame
-
-# Reorder rx indexing into new frame
-# New frame: x' = north, y' = east, z' = down
-rx_ned = np.stack([rx_grid[..., 1],           # x' = north
-                   rx_grid[..., 0],           # y' = east
-                   -rx_grid[..., 2]], axis=-1).reshape(-1, 3)   # (225, 3), i = ix'*15 + iy'
-
 # Flatten data
 data_flat = data.reshape(len(freqs), 20, -1)
 
